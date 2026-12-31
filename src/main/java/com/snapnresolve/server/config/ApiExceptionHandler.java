@@ -15,6 +15,8 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.server.ResponseStatusException;
 
+import com.snapnresolve.server.complaint.DuplicateComplaintException;
+
 /**
  * Turns every error into the same simple JSON the app can show:
  * { "status": 409, "message": "An account with this email already exists." }
@@ -64,6 +66,17 @@ public class ApiExceptionHandler {
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<Map<String, Object>> handleWrongType(HttpMediaTypeNotSupportedException ex) {
         return body(415, "Send the photo as form-data with the field name 'file'.");
+    }
+
+    // the same problem is already open in this building: tell the app which complaint it is
+    @ExceptionHandler(DuplicateComplaintException.class)
+    public ResponseEntity<Map<String, Object>> handleDuplicate(DuplicateComplaintException ex) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("status", 409);
+        body.put("message", ex.getMessage());
+        body.put("duplicate_id", ex.getDuplicateId());
+        body.put("similarity", ex.getSimilarity());
+        return ResponseEntity.status(409).body(body);
     }
 
     private ResponseEntity<Map<String, Object>> body(int status, String message) {

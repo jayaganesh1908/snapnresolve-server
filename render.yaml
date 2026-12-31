@@ -1,0 +1,58 @@
+# Render Blueprint: puts BOTH parts of the SnapNResolve server online, on the free plan.
+#   snapnresolve-ai      the Python AI (ai-service folder)
+#   snapnresolve-server  the Java server (Dockerfile)
+#
+# In Render: New > Blueprint > pick this GitHub repo. Render reads this file.
+# "sync: false" settings are secrets: Render asks you to paste them once, in its own page.
+# They are never written in this file or on GitHub.
+#
+# Region singapore: closest to India, and our Neon database is also in Singapore.
+
+services:
+  - type: web
+    name: snapnresolve-ai
+    runtime: python
+    plan: free
+    region: singapore
+    rootDir: ai-service
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app --bind 0.0.0.0:$PORT --workers 1 --timeout 120
+    healthCheckPath: /health
+    envVars:
+      # a random secret made by Render; the Java server reads the same value below
+      - key: SNR_AI_KEY
+        generateValue: true
+
+  - type: web
+    name: snapnresolve-server
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      # Neon database (paste the values from your .env when Render asks)
+      - key: SNR_DB_URL
+        sync: false
+      - key: SNR_DB_USERNAME
+        sync: false
+      - key: SNR_DB_PASSWORD
+        sync: false
+      # signs the login tokens; Render makes a new random one
+      - key: SNR_JWT_SECRET
+        generateValue: true
+      # Cloudinary (the cloud name is public: it is in every photo link)
+      - key: SNR_CLOUDINARY_CLOUD_NAME
+        value: yonubwks
+      - key: SNR_CLOUDINARY_API_KEY
+        sync: false
+      - key: SNR_CLOUDINARY_API_SECRET
+        sync: false
+      # the AI service: its secret comes from the service above.
+      # SNR_AI_URL (the AI's https://....onrender.com link) is added after the first deploy,
+      # because Render gives the link only when the service is created.
+      - key: SNR_AI_KEY
+        fromService:
+          type: web
+          name: snapnresolve-ai
+          envVarKey: SNR_AI_KEY

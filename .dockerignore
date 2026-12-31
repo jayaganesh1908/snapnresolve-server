@@ -1,0 +1,9 @@
+# files Docker must never copy into the server image
+.env
+.env.*
+neon.txt
+*.session.sql
+.git
+.vscode
+target
+ai-service

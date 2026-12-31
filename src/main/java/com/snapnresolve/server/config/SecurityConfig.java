@@ -47,7 +47,8 @@ public class SecurityConfig {
             .sessionManagement(s -> s.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/api/health", "/api/auth/signup", "/api/auth/login", "/error").permitAll()
-                .requestMatchers("/api/admin/**").hasRole(com.snapnresolve.server.user.User.ROLE_ADMIN)
+                .requestMatchers("/api/admin/**", "/api/technicians", "/api/technicians/**")
+                    .hasRole(com.snapnresolve.server.user.User.ROLE_ADMIN)
                 .requestMatchers("/api/technician/**").hasRole(com.snapnresolve.server.user.User.ROLE_TECHNICIAN)
                 .anyRequest().authenticated())     // everything else needs a token
             .oauth2ResourceServer(o -> o.jwt(jwt -> jwt.jwtAuthenticationConverter(roleFromToken())));
