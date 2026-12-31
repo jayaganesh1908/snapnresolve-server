@@ -35,3 +35,4 @@ build/
 .env
 .vscode/
 *.session.sql
+neon.txt
