@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +13,7 @@ import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.event.EventListener;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -96,9 +98,10 @@ public class AiClient {
     }
 
     /**
-     * When the server starts, call the AI's /health once in the background.
-     * Online, both services sleep when nobody uses them; this wakes the AI up
-     * at the same time as the server, so the first complaint does not wait twice.
+     * When the server starts, wake the AI up in the background.
+     * Online (Render free plan) a sleeping service answers "502" until it has started,
+     * which takes 1-2 minutes, so we keep trying every 15 seconds for up to 3 minutes.
+     * Until then, new complaints use the keyword rules.
      */
     @EventListener(ApplicationReadyEvent.class)
     public void wakeUpAi() {
@@ -106,14 +109,42 @@ public class AiClient {
             return;
         }
         Thread thread = new Thread(() -> {
-            try {
-                rest.get().uri("/health").retrieve().toBodilessEntity();
-                log.info("AI service is awake");
-            } catch (RestClientException e) {
-                log.warn("AI service is not reachable yet ({})", e.getMessage());
+            for (int attempt = 1; attempt <= 12; attempt++) {
+                if (ping()) {
+                    log.info("AI service is awake");
+                    return;
+                }
+                try {
+                    Thread.sleep(15_000);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return;
+                }
             }
+            log.warn("AI service did not wake up in 3 minutes: complaints use the keyword rules until it does");
         }, "ai-wake-up");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /**
+     * Every 10 minutes while this server is running, say hello to the AI.
+     * Render puts a free service to sleep after 15 minutes without visitors,
+     * so this keeps the AI awake for as long as the server itself is being used.
+     */
+    @Scheduled(initialDelay = 10, fixedDelay = 10, timeUnit = TimeUnit.MINUTES)
+    public void keepAiAwake() {
+        if (rest != null && !ping()) {
+            log.warn("AI service did not answer the keep-awake call");
+        }
+    }
+
+    private boolean ping() {
+        try {
+            rest.get().uri("/health").retrieve().toBodilessEntity();
+            return true;
+        } catch (RestClientException e) {
+            return false;
+        }
     }
 }
